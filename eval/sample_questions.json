@@ -1,0 +1,47 @@
+{
+  "description": "Template evaluation dataset for comparing Vector-only, BM25-only, and Hybrid (RRF) retrieval on Recall@5 and MRR. Replace with questions matching PDFs in data/, or run `python eval/evaluate.py --demo` to benchmark against the built-in synthetic corpus.",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "What does error code ERR-4092-QX indicate during cluster failover?",
+      "expected_source": "ops_runbook.pdf",
+      "expected_pages": [2],
+      "notes": "Exact error code lookup where lexical BM25 matching is decisive."
+    },
+    {
+      "id": "q2",
+      "question": "How should engineers reduce memory pressure when running embeddings without a GPU?",
+      "expected_source": "architecture_guide.pdf",
+      "expected_pages": [1],
+      "notes": "Semantic paraphrase query without exact keyword overlap."
+    },
+    {
+      "id": "q3",
+      "question": "Which Reciprocal Rank Fusion constant k is recommended for balancing dense and lexical rankings?",
+      "expected_source": "architecture_guide.pdf",
+      "expected_pages": [3],
+      "notes": "Mixed semantic + exact hyperparameter lookup."
+    },
+    {
+      "id": "q4",
+      "question": "What is the SLA response target for Severity 1 production outages?",
+      "expected_source": "ops_runbook.pdf",
+      "expected_pages": [1],
+      "notes": "Policy threshold lookup."
+    },
+    {
+      "id": "q5",
+      "question": "How do you safely rotate the Qdrant snapshot encryption key KMS-KEY-77B?",
+      "expected_source": "security_policy.pdf",
+      "expected_pages": [2],
+      "notes": "Combines procedural intent with an exact key identifier."
+    },
+    {
+      "id": "q6",
+      "question": "Why are overlapping text windows used when splitting long documents?",
+      "expected_source": "architecture_guide.pdf",
+      "expected_pages": [2],
+      "notes": "Conceptual explanation query favoring dense semantic embeddings."
+    }
+  ]
+}
