@@ -103,6 +103,7 @@ class HybridRetriever:
 
         self._chunks_by_id: dict[str, DocumentChunk] = {}
         self._bm25_chunk_ids: list[str] = []
+        self._bm25_token_sets: list[set[str]] = []
         self._bm25_index: BM25Okapi | None = None
 
         self._ensure_collection()
@@ -158,6 +159,7 @@ class HybridRetriever:
         """Rebuild the in-memory BM25Okapi index from the cached chunk map."""
         if not self._chunks_by_id:
             self._bm25_chunk_ids = []
+            self._bm25_token_sets = []
             self._bm25_index = None
             return
 
@@ -168,6 +170,7 @@ class HybridRetriever:
         )
         self._bm25_chunk_ids = [c.chunk_id for c in sorted_chunks]
         tokenized_corpus = [tokenize(c.text) for c in sorted_chunks]
+        self._bm25_token_sets = [set(tokens) for tokens in tokenized_corpus]
         self._bm25_index = BM25Okapi(tokenized_corpus)
 
     def _sync_bm25_from_qdrant(self) -> None:
@@ -307,6 +310,21 @@ class HybridRetriever:
             if source_filter and chunk.source != source_filter:
                 continue
             scored.append((chunk, score))
+
+        # On very small corpora (<= 2 chunks), Okapi IDF degenerates to <= 0.0 even on
+        # exact matches; fall back to normalized lexical overlap so single-PDF uploads work.
+        if not scored and len(self._bm25_chunk_ids) <= 2:
+            query_set = set(query_tokens)
+            for chunk_id, doc_tokens in zip(
+                self._bm25_chunk_ids, self._bm25_token_sets, strict=True
+            ):
+                overlap = len(query_set & doc_tokens)
+                if overlap == 0:
+                    continue
+                chunk = self._chunks_by_id[chunk_id]
+                if source_filter and chunk.source != source_filter:
+                    continue
+                scored.append((chunk, overlap / len(query_set)))
 
         scored.sort(key=lambda item: (-item[1], item[0].chunk_id))
         return scored[:limit]

@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
 
 from src.config import Settings
 from src.generator import AnswerGenerator
@@ -277,6 +283,17 @@ class TestHybridRetrieverAndAPI:
         )
         assert filtered_hits
         assert all(hit.source == "guide.pdf" for hit in filtered_hits)
+
+    def test_bm25_handles_tiny_two_chunk_corpus(self) -> None:
+        retriever = HybridRetriever(
+            collection_name="tiny_chunks",
+            client=_FakeQdrantClient(),  # type: ignore[arg-type]
+        )
+        retriever.index_chunks(_sample_chunks()[:2])
+        hits = retriever.search("ERR-4092-QX", top_k=2, mode=RetrievalMode.BM25)
+        assert len(hits) == 1
+        assert hits[0].source == "runbook.pdf"
+        assert hits[0].bm25_rank == 1
 
     def test_fastapi_health_and_query_endpoints(self) -> None:
         retriever = HybridRetriever(
