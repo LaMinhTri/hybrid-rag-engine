@@ -334,11 +334,16 @@ class TestHybridRetrieverAndAPI:
         )
 
         with TestClient(app) as client:
+            ui_res = client.get("/")
+            assert ui_res.status_code == 200
+            assert "Hybrid RAG" in ui_res.text
+
             health_res = client.get("/health")
             assert health_res.status_code == 200
             body = health_res.json()
             assert body["status"] == "ok"
             assert body["indexed_chunks"] == 3
+            assert body["sources"] == ["guide.pdf", "runbook.pdf"]
             assert body["gemini_model"] == "gemini-3.8-flash"
 
             query_res = client.post(

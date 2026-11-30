@@ -75,6 +75,7 @@ class HealthResponse(BaseModel):
     qdrant_path: str
     collection_name: str
     indexed_chunks: int = Field(..., ge=0)
+    sources: list[str] = Field(default_factory=list)
     embedding_model: str
     gemini_model: str
     gemini_configured: bool

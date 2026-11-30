@@ -430,6 +430,10 @@ class HybridRetriever:
         """Return total number of indexed chunks."""
         return len(self._chunks_by_id)
 
+    def list_sources(self) -> list[str]:
+        """Return sorted unique source document names currently indexed."""
+        return sorted({chunk.source for chunk in self._chunks_by_id.values()})
+
     def close(self) -> None:
         """Release underlying Qdrant client resources."""
         if self._owns_client:

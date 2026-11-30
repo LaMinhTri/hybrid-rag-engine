@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hybrid RAG & Document Search Engine</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .pill.ok { color: var(--success); background: var(--success-soft); border-color: #a7f3d0; }
+    .pill.ok .dot { background: var(--success); }
+    .pill.warn { color: var(--warn); background: var(--warn-soft); border-color: #fde68a; }
+    .pill.warn .dot { background: var(--warn); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Upload Dropzone */
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 22px 14px;
+      text-align: center;
+      background: var(--bg);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 0.92rem;
+      margin-bottom: 4px;
+    }
+
+    .dropzone span {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      padding: 9px 14px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+
+    .btn-secondary {
+      background: var(--surface-muted);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) { background: #e2e8f0; }
+
+    .btn-full { width: 100%; }
+
+    .doc-list {
+      margin-top: 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .doc-list-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .doc-items {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .doc-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.84rem;
+      word-break: break-word;
+    }
+
+    .empty-hint {
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      margin: 0;
+    }
+
+    /* Search panel */
+    .search-box {
+      display: flex;
+      gap: 10px;
+    }
+
+    .search-input {
+      flex: 1;
+      padding: 12px 14px;
+      font: inherit;
+      font-size: 0.96rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      outline: none;
+      background: #fff;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      padding: 3px;
+      border: 1px solid var(--border);
+    }
+
+    .segmented button {
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 6px;
+    }
+
+    .segmented button.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    select {
+      font: inherit;
+      font-size: 0.83rem;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+    }
+
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .banner {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: none;
+    }
+
+    .banner.show { display: block; }
+    .banner.info { background: var(--accent-soft); color: #1e40af; border: 1px solid #bfdbfe; }
+    .banner.success { background: var(--success-soft); color: #065f46; border: 1px solid #a7f3d0; }
+    .banner.error { background: var(--danger-soft); color: #991b1b; border: 1px solid #fecaca; }
+
+    /* Answer card */
+    .answer-card {
+      margin-top: 18px;
+      display: none;
+      border-left: 4px solid var(--accent);
+    }
+
+    .answer-card.show { display: block; }
+
+    .answer-text {
+      white-space: pre-wrap;
+      font-size: 0.95rem;
+      line-height: 1.65;
+      margin: 0;
+    }
+
+    .citation-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .cite-pill {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-weight: 500;
+    }
+
+    /* Results list */
+    .results-section {
+      margin-top: 18px;
+      display: none;
+    }
+
+    .results-section.show { display: block; }
+
+    .results-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .result-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .result-source {
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .badge.score { background: var(--accent-soft); color: #1d4ed8; font-weight: 600; }
+
+    .result-text {
+      margin: 0;
+      font-size: 0.88rem;
+      color: #334155;
+      white-space: pre-wrap;
+    }
+
+    .footer-links {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .footer-links a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Hybrid RAG &amp; Document Search</h1>
+        <p>BM25Okapi + Qdrant FastEmbed (CPU) + Reciprocal Rank Fusion + Gemini</p>
+      </div>
+      <div class="status-strip">
+        <span class="pill" id="chunksPill"><span class="dot"></span> Loading index...</span>
+        <span class="pill" id="geminiPill"><span class="dot"></span> Checking Gemini...</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- Left Sidebar: PDF Ingestion -->
+      <aside class="card">
+        <h2>Documents</h2>
+
+        <div class="dropzone" id="dropzone">
+          <strong>Drop PDF files here</strong>
+          <span>or click to select from your computer</span>
+          <input type="file" id="fileInput" accept=".pdf,application/pdf" multiple hidden />
+        </div>
+
+        <div class="btn-row">
+          <button class="btn-secondary btn-full" id="ingestDirBtn" title="Scan and index PDFs placed in the data/ folder">
+            Scan <code>data/</code> folder
+          </button>
+        </div>
+
+        <div class="banner" id="ingestBanner"></div>
+
+        <div class="doc-list">
+          <div class="doc-list-title">Indexed PDFs (<span id="docCount">0</span>)</div>
+          <ul class="doc-items" id="docList">
+            <li class="empty-hint">No PDFs indexed yet. Upload a PDF above to get started.</li>
+          </ul>
+        </div>
+
+        <div class="footer-links">
+          <a href="/docs" target="_blank" rel="noopener">API Docs (Swagger)</a>
+          <a href="/health" target="_blank" rel="noopener">/health JSON</a>
+        </div>
+      </aside>
+
+      <!-- Main Column: Search & Grounded Answer -->
+      <main>
+        <section class="card">
+          <form id="searchForm">
+            <div class="search-box">
+              <input
+                type="text"
+                id="queryInput"
+                class="search-input"
+                placeholder="Ask a question or search across your PDFs..."
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="btn-primary" id="searchBtn">Search</button>
+            </div>
+
+            <div class="controls">
+              <div class="segmented" role="group" aria-label="Retrieval mode">
+                <button type="button" data-mode="hybrid" class="active">Hybrid (RRF)</button>
+                <button type="button" data-mode="vector">Vector</button>
+                <button type="button" data-mode="bm25">BM25</button>
+              </div>
+
+              <label>
+                Top
+                <select id="topKSelect">
+                  <option value="3">3</option>
+                  <option value="5" selected>5</option>
+                  <option value="10">10</option>
+                </select>
+              </label>
+
+              <label>
+                Filter
+                <select id="sourceFilter">
+                  <option value="">All PDFs</option>
+                </select>
+              </label>
+
+              <label class="toggle" id="genToggleLabel">
+                <input type="checkbox" id="generateToggle" checked />
+                <span>AI Answer (Gemini)</span>
+              </label>
+            </div>
+          </form>
+
+          <div class="banner" id="queryBanner"></div>
+        </section>
+
+        <!-- Grounded Answer -->
+        <section class="card answer-card" id="answerCard">
+          <h2>
+            <span>Grounded Answer</span>
+            <span class="badge" id="latencyBadge"></span>
+          </h2>
+          <p class="answer-text" id="answerText"></p>
+          <div class="citation-row" id="citationRow"></div>
+        </section>
+
+        <!-- Retrieved Chunks -->
+        <section class="results-section" id="resultsSection">
+          <div class="results-header">
+            <strong id="resultsHeading">Retrieved Passages</strong>
+            <span id="resultsMeta"></span>
+          </div>
+          <div id="resultsList"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      mode: "hybrid",
+      geminiConfigured: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showBanner(el, type, msg) {
+      el.className = `banner show ${type}`;
+      el.textContent = msg;
+    }
+
+    function hideBanner(el) {
+      el.className = "banner";
+      el.textContent = "";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function refreshHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+
+        const chunksPill = $("chunksPill");
+        chunksPill.className = data.indexed_chunks > 0 ? "pill ok" : "pill warn";
+        chunksPill.innerHTML = `<span class="dot"></span> ${data.indexed_chunks} chunk${data.indexed_chunks === 1 ? "" : "s"} indexed`;
+
+        const geminiPill = $("geminiPill");
+        state.geminiConfigured = Boolean(data.gemini_configured);
+        if (state.geminiConfigured) {
+          geminiPill.className = "pill ok";
+          geminiPill.innerHTML = `<span class="dot"></span> ${escapeHtml(data.gemini_model)} ready`;
+        } else {
+          geminiPill.className = "pill warn";
+          geminiPill.innerHTML = `<span class="dot"></span> Search-only (no GEMINI_API_KEY)`;
+          $("generateToggle").checked = false;
+        }
+
+        const sources = data.sources || [];
+        $("docCount").textContent = sources.length;
+        const docList = $("docList");
+        const filterSelect = $("sourceFilter");
+        const currentFilter = filterSelect.value;
+
+        filterSelect.innerHTML = '<option value="">All PDFs</option>';
+        if (sources.length === 0) {
+          docList.innerHTML = '<li class="empty-hint">No PDFs indexed yet. Upload a PDF above to get started.</li>';
+        } else {
+          docList.innerHTML = "";
+          for (const src of sources) {
+            const li = document.createElement("li");
+            li.className = "doc-item";
+            li.textContent = src;
+            docList.appendChild(li);
+
+            const opt = document.createElement("option");
+            opt.value = src;
+            opt.textContent = src;
+            filterSelect.appendChild(opt);
+          }
+          if (sources.includes(currentFilter)) {
+            filterSelect.value = currentFilter;
+          }
+        }
+      } catch (err) {
+        $("chunksPill").className = "pill warn";
+        $("chunksPill").innerHTML = '<span class="dot"></span> Server unreachable';
+      }
+    }
+
+    async function uploadFiles(files) {
+      const pdfs = Array.from(files).filter((f) => f.name.toLowerCase().endsWith(".pdf"));
+      if (pdfs.length === 0) {
+        showBanner($("ingestBanner"), "error", "Please choose one or more .pdf files.");
+        return;
+      }
+
+      const formData = new FormData();
+      pdfs.forEach((file) => formData.append("files", file));
+
+      showBanner($("ingestBanner"), "info", `Indexing ${pdfs.length} PDF(s) on CPU...`);
+      $("ingestDirBtn").disabled = true;
+
+      try {
+        const res = await fetch("/ingest/upload", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+
+        showBanner(
+          $("ingestBanner"),
+          "success",
+          `Indexed ${data.chunks_indexed} chunks across ${data.pages_processed} page(s) from ${data.files_processed} file(s).`
+        );
+        await refreshHealth();
+      } catch (err) {
+        showBanner($("ingestBanner"), "error", err.message);
+      } finally {
+        $("ingestDirBtn").disabled = false;
+        $("fileInput").value = "";
+      }
+    }
+
+    // Dropzone wiring
+    const dropzone = $("dropzone");
+    const fileInput = $("fileInput");
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files.length) uploadFiles(e.target.files);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+    });
+
+    // Scan data/ folder button
+    $("ingestDirBtn").addEventListener("click", async () => {
+      showBanner($("ingestBanner"), "info", "Scanning data/ folder for PDFs...");
+      $("ingestDirBtn").disabled = true;
+      try {
+        const res = await fetch("/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ recreate_collection: false }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Ingestion failed");
+
+        if (data.files_processed === 0) {
+          showBanner($("ingestBanner"), "info", "No PDF files found in data/. Drop a PDF above or add files to data/.");
+        } else {
+          showBanner(
+            $("ingestBanner"),
+            "success",
+            `Indexed ${data.chunks_indexed} chunks from ${data.files_processed} PDF(s) (${data.pages_processed} pages).`
+          );
+        }
+        await refreshHealth();
+      } catch (err) {
+        showBanner($("ingestBanner"), "error", err.message);
+      } finally {
+        $("ingestDirBtn").disabled = false;
+      }
+    });
+
+    // Mode segmented buttons
+    document.querySelectorAll(".segmented button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".segmented button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+      });
+    });
+
+    // Search form submission
+    $("searchForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const query = $("queryInput").value.trim();
+      if (!query) return;
+
+      hideBanner($("queryBanner"));
+      $("searchBtn").disabled = true;
+      $("searchBtn").textContent = "Searching...";
+
+      const payload = {
+        query,
+        top_k: Number($("topKSelect").value),
+        mode: state.mode,
+        generate_answer: $("generateToggle").checked,
+        source_filter: $("sourceFilter").value || null,
+      };
+
+      try {
+        const res = await fetch("/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Query failed");
+
+        // Answer card
+        const answerCard = $("answerCard");
+        if (data.answer) {
+          $("answerText").textContent = data.answer;
+          $("latencyBadge").textContent = `${data.latency_ms} ms`;
+          const citeRow = $("citationRow");
+          citeRow.innerHTML = "";
+          const seen = new Set();
+          (data.citations || []).forEach((c) => {
+            const key = `${c.source}#${c.page}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            const pill = document.createElement("span");
+            pill.className = "cite-pill";
+            pill.textContent = `${c.source} · Page ${c.page}`;
+            citeRow.appendChild(pill);
+          });
+          answerCard.classList.add("show");
+        } else {
+          answerCard.classList.remove("show");
+        }
+
+        // Results list
+        const resultsSection = $("resultsSection");
+        const resultsList = $("resultsList");
+        resultsList.innerHTML = "";
+        resultsSection.classList.add("show");
+        $("resultsHeading").textContent = `Retrieved Passages (${data.results.length})`;
+        $("resultsMeta").textContent = `Mode: ${data.mode.toUpperCase()} · ${data.latency_ms} ms`;
+
+        if (data.results.length === 0) {
+          resultsList.innerHTML = '<div class="result-card"><p class="empty-hint">No matching passages found. Make sure you have indexed at least one PDF.</p></div>';
+        } else {
+          data.results.forEach((item, idx) => {
+            const card = document.createElement("article");
+            card.className = "result-card";
+
+            const badges = [`<span class="badge score">#${idx + 1} · score ${item.score.toFixed(4)}</span>`];
+            if (item.vector_rank !== null) badges.push(`<span class="badge">Vector #${item.vector_rank}</span>`);
+            if (item.bm25_rank !== null) badges.push(`<span class="badge">BM25 #${item.bm25_rank}</span>`);
+
+            card.innerHTML = `
+              <div class="result-meta">
+                <span class="result-source">${escapeHtml(item.source)} &middot; Page ${item.page}</span>
+                <div class="badges">${badges.join("")}</div>
+              </div>
+              <p class="result-text">${escapeHtml(item.text)}</p>
+            `;
+            resultsList.appendChild(card);
+          });
+        }
+      } catch (err) {
+        showBanner($("queryBanner"), "error", err.message);
+      } finally {
+        $("searchBtn").disabled = false;
+        $("searchBtn").textContent = "Search";
+      }
+    });
+
+    refreshHealth();
+  </script>
+</body>
+</html>

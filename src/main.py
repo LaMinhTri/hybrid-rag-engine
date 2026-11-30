@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile, status
+from fastapi.responses import HTMLResponse
 
 from src import __version__
 from src.config import Settings, get_settings
@@ -82,6 +83,12 @@ def create_app(
         lifespan=lifespan,
     )
 
+    ui_html_path = Path(__file__).resolve().parent / "static" / "index.html"
+
+    @fastapi_app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def web_ui() -> HTMLResponse:
+        return HTMLResponse(content=ui_html_path.read_text(encoding="utf-8"))
+
     @fastapi_app.get("/health", response_model=HealthResponse, tags=["system"])
     def health(request: Request) -> HealthResponse:
         cfg: Settings = request.app.state.settings
@@ -92,6 +99,7 @@ def create_app(
             qdrant_path=cfg.qdrant_path,
             collection_name=cfg.qdrant_collection,
             indexed_chunks=ret.count(),
+            sources=ret.list_sources(),
             embedding_model=cfg.embedding_model,
             gemini_model=gen.model,
             gemini_configured=gen.is_configured,

@@ -56,6 +56,10 @@ hybrid-rag-engine/
 
 ## Quickstart (Local Python 3.11+)
 
+### Option A: One-Click Launcher (Windows)
+Double-click `start.bat` — it sets up `.venv` and `.env` if needed, launches the server, and opens the built-in Web UI at **`http://127.0.0.1:8000`** where you can drag-and-drop PDFs and ask questions directly.
+
+### Option B: Manual CLI
 ```bash
 # 1. Create and activate a virtual environment
 python -m venv .venv
@@ -75,7 +79,7 @@ cp .env.example .env
 uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-Interactive OpenAPI documentation is available at `http://localhost:8000/docs`.
+Open **`http://localhost:8000`** for the built-in Web UI (drag-and-drop PDF upload, mode selector, document filter, and grounded citation cards), or **`http://localhost:8000/docs`** for OpenAPI/Swagger documentation.
 
 ## API Usage
 
