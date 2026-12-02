@@ -1,47 +1,76 @@
 {
-  "description": "Template evaluation dataset for comparing Vector-only, BM25-only, and Hybrid (RRF) retrieval on Recall@5 and MRR. Replace with questions matching PDFs in data/, or run `python eval/evaluate.py --demo` to benchmark against the built-in synthetic corpus.",
   "questions": [
     {
       "id": "q1",
-      "question": "What does error code ERR-4092-QX indicate during cluster failover?",
-      "expected_source": "ops_runbook.pdf",
-      "expected_pages": [2],
-      "notes": "Exact error code lookup where lexical BM25 matching is decisive."
+      "question": "Which Postgres error code indicates a deadlock between concurrent transactions?",
+      "expected_source": "postgres_notes.pdf",
+      "expected_pages": [3]
     },
     {
       "id": "q2",
-      "question": "How should engineers reduce memory pressure when running embeddings without a GPU?",
-      "expected_source": "architecture_guide.pdf",
-      "expected_pages": [1],
-      "notes": "Semantic paraphrase query without exact keyword overlap."
+      "question": "How do you stop two workers from grabbing the same queued job row at once?",
+      "expected_source": "postgres_notes.pdf",
+      "expected_pages": [4]
     },
     {
       "id": "q3",
-      "question": "Which Reciprocal Rank Fusion constant k is recommended for balancing dense and lexical rankings?",
-      "expected_source": "architecture_guide.pdf",
-      "expected_pages": [3],
-      "notes": "Mixed semantic + exact hyperparameter lookup."
+      "question": "What does pg_stat_statements track compared to pg_stat_activity?",
+      "expected_source": "postgres_notes.pdf",
+      "expected_pages": [5]
     },
     {
       "id": "q4",
-      "question": "What is the SLA response target for Severity 1 production outages?",
-      "expected_source": "ops_runbook.pdf",
-      "expected_pages": [1],
-      "notes": "Policy threshold lookup."
+      "question": "Why does a deleted row still take up disk space in Postgres until cleanup runs?",
+      "expected_source": "postgres_notes.pdf",
+      "expected_pages": [2]
     },
     {
       "id": "q5",
-      "question": "How do you safely rotate the Qdrant snapshot encryption key KMS-KEY-77B?",
-      "expected_source": "security_policy.pdf",
-      "expected_pages": [2],
-      "notes": "Combines procedural intent with an exact key identifier."
+      "question": "What does EXPLAIN (ANALYZE, BUFFERS) add beyond a plain EXPLAIN?",
+      "expected_source": "postgres_notes.pdf",
+      "expected_pages": [6]
     },
     {
       "id": "q6",
-      "question": "Why are overlapping text windows used when splitting long documents?",
-      "expected_source": "architecture_guide.pdf",
-      "expected_pages": [2],
-      "notes": "Conceptual explanation query favoring dense semantic embeddings."
+      "question": "Why can't a process rebind to the same TCP port immediately after crashing?",
+      "expected_source": "linux_networking.pdf",
+      "expected_pages": [2]
+    },
+    {
+      "id": "q7",
+      "question": "What does the ss -tulpn flag combination print?",
+      "expected_source": "linux_networking.pdf",
+      "expected_pages": [3]
+    },
+    {
+      "id": "q8",
+      "question": "How do you keep a background service from exhausting open file descriptors under load?",
+      "expected_source": "linux_networking.pdf",
+      "expected_pages": [4]
+    },
+    {
+      "id": "q9",
+      "question": "When should a FastAPI route use def instead of async def?",
+      "expected_source": "fastapi_notes.pdf",
+      "expected_pages": [1]
+    },
+    {
+      "id": "q10",
+      "question": "What HTTP status code does FastAPI return when Pydantic request validation fails?",
+      "expected_source": "fastapi_notes.pdf",
+      "expected_pages": [2]
+    },
+    {
+      "id": "q11",
+      "question": "Why does SQLSTATE 23505 happen during batch upserts?",
+      "expected_source": "postgres_notes.pdf",
+      "expected_pages": [7]
+    },
+    {
+      "id": "q12",
+      "question": "How do you load shared resources once at server boot and clean them up on shutdown in FastAPI?",
+      "expected_source": "fastapi_notes.pdf",
+      "expected_pages": [3]
     }
   ]
 }

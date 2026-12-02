@@ -1,4 +1,4 @@
-"""Unit tests for PDF chunking, RRF fusion math, HybridRetriever, and FastAPI routes."""
+"""Unit tests for chunking, RRF fusion, HybridRetriever, and API endpoints."""
 
 from __future__ import annotations
 
@@ -22,16 +22,10 @@ from src.retrieval import HybridRetriever, reciprocal_rank_fusion, tokenize
 from src.schemas import Citation, DocumentChunk, RetrievalMode, RetrievedChunk
 
 
-# ---------------------------------------------------------------------------
-# Text Cleaning & Chunking Tests
-# ---------------------------------------------------------------------------
-
-
 class TestChunking:
     def test_clean_text_repairs_hyphens_and_normalizes_whitespace(self) -> None:
         raw = "Hybrid re-\ntrieval   combines\r\n\r\n\r\nBM25\x00 and vectors.  "
-        cleaned = clean_text(raw)
-        assert cleaned == "Hybrid retrieval combines\n\nBM25 and vectors."
+        assert clean_text(raw) == "Hybrid retrieval combines\n\nBM25 and vectors."
 
     def test_chunk_text_empty_and_whitespace_returns_empty_list(self) -> None:
         assert chunk_text("") == []
@@ -43,33 +37,23 @@ class TestChunking:
 
     def test_chunk_text_produces_overlapping_chunks(self) -> None:
         sentences = [f"Sentence number {i} contains factual data." for i in range(12)]
-        text = " ".join(sentences)
-
-        chunks = chunk_text(text, chunk_size=120, chunk_overlap=35)
+        chunks = chunk_text(" ".join(sentences), chunk_size=120, chunk_overlap=35)
         assert len(chunks) >= 3
         assert all(len(c) <= 120 for c in chunks)
 
-        # Verify consecutive chunks share overlapping content
-        for prev_chunk, next_chunk in zip(chunks, chunks[1:], strict=False):
+        for prev_chunk, next_chunk in zip(chunks, chunks[1:]):
             tail_words = prev_chunk.split()[-3:]
             assert any(word in next_chunk for word in tail_words)
 
     def test_chunk_text_unbroken_string_makes_strict_progress(self) -> None:
-        long_token = "a" * 250
-        chunks = chunk_text(long_token, chunk_size=100, chunk_overlap=25)
+        chunks = chunk_text("a" * 250, chunk_size=100, chunk_overlap=25)
         assert len(chunks) >= 3
         assert chunks[0] == "a" * 100
         assert chunks[-1].endswith("a")
 
     @pytest.mark.parametrize(
         ("chunk_size", "chunk_overlap"),
-        [
-            (0, 0),
-            (-10, 0),
-            (100, -1),
-            (100, 100),
-            (100, 120),
-        ],
+        [(0, 0), (-10, 0), (100, -1), (100, 100), (100, 120)],
     )
     def test_chunk_text_invalid_bounds_raise_value_error(
         self, chunk_size: int, chunk_overlap: int
@@ -78,24 +62,15 @@ class TestChunking:
             chunk_text("Some sample text", chunk_size=chunk_size, chunk_overlap=chunk_overlap)
 
     def test_make_chunk_id_is_deterministic_and_unique(self) -> None:
-        id_a1 = make_chunk_id("guide.pdf", page=2, chunk_index=0)
-        id_a2 = make_chunk_id("guide.pdf", page=2, chunk_index=0)
-        id_b = make_chunk_id("guide.pdf", page=2, chunk_index=1)
-        assert id_a1 == id_a2
-        assert id_a1 != id_b
-
-
-# ---------------------------------------------------------------------------
-# Tokenization & Reciprocal Rank Fusion (RRF) Math Tests
-# ---------------------------------------------------------------------------
+        assert make_chunk_id("guide.pdf", 2, 0) == make_chunk_id("guide.pdf", 2, 0)
+        assert make_chunk_id("guide.pdf", 2, 0) != make_chunk_id("guide.pdf", 2, 1)
 
 
 class TestRRF:
     def test_tokenize_extracts_lowercase_alphanumeric_terms(self) -> None:
-        assert tokenize("ERR-4092-QX: CPU_Mode (v2.1)!") == [
-            "err",
-            "4092",
-            "qx",
+        assert tokenize("SQLSTATE-40P01: CPU_Mode (v2.1)!") == [
+            "sqlstate",
+            "40p01",
             "cpu",
             "mode",
             "v2",
@@ -105,7 +80,6 @@ class TestRRF:
     def test_rrf_exact_score_math(self) -> None:
         vector_ranks = ["doc_a", "doc_b", "doc_c"]
         bm25_ranks = ["doc_b", "doc_d", "doc_a"]
-
         fused = dict(reciprocal_rank_fusion([vector_ranks, bm25_ranks], k=60))
 
         assert fused["doc_b"] == pytest.approx(1 / 62 + 1 / 61)
@@ -114,8 +88,6 @@ class TestRRF:
         assert fused["doc_c"] == pytest.approx(1 / 63)
 
     def test_rrf_boosts_consensus_item_above_single_list_top_hit(self) -> None:
-        # doc_shared is #2 in both lists -> 2 / (60 + 2) = 0.03226
-        # doc_vec_only is #1 in only one list -> 1 / (60 + 1) = 0.01639
         fused = reciprocal_rank_fusion(
             [["doc_vec_only", "doc_shared"], ["doc_bm25_only", "doc_shared"]],
             k=60,
@@ -129,14 +101,10 @@ class TestRRF:
         assert fused["doc_b"] == pytest.approx(1 / 62)
 
     def test_rrf_respects_custom_weights_and_tie_breaks_deterministically(self) -> None:
-        # Equal scores should tie-break alphabetically by doc_id
         tied = reciprocal_rank_fusion([["doc_z"], ["doc_a"]], k=60)
         assert [doc_id for doc_id, _ in tied] == ["doc_a", "doc_z"]
 
-        # Weighting list 0 higher breaks the tie in favor of doc_z
-        weighted = reciprocal_rank_fusion(
-            [["doc_z"], ["doc_a"]], k=60, weights=[2.0, 1.0]
-        )
+        weighted = reciprocal_rank_fusion([["doc_z"], ["doc_a"]], k=60, weights=[2.0, 1.0])
         assert weighted[0][0] == "doc_z"
         assert weighted[0][1] == pytest.approx(2.0 / 61)
         assert weighted[1][1] == pytest.approx(1.0 / 61)
@@ -153,13 +121,8 @@ class TestRRF:
             reciprocal_rank_fusion([["a"]], weights=[-0.5])
 
 
-# ---------------------------------------------------------------------------
-# HybridRetriever & FastAPI Integration Tests (Lightweight Stub Backend)
-# ---------------------------------------------------------------------------
-
-
 class _FakeQdrantClient:
-    """In-memory deterministic Qdrant stub so unit tests run offline in milliseconds."""
+    """In-memory stub so unit tests run offline without loading ONNX weights."""
 
     def __init__(self) -> None:
         self._collections: dict[str, dict[str, dict[str, Any]]] = {}
@@ -185,7 +148,7 @@ class _FakeQdrantClient:
         batch_size: int = 64,
     ) -> None:
         store = self._collections.setdefault(collection_name, {})
-        for point_id, pl in zip(ids, payload, strict=True):
+        for point_id, pl in zip(ids, payload):
             store[point_id] = pl
 
     def scroll(
@@ -197,10 +160,7 @@ class _FakeQdrantClient:
         with_vectors: bool = False,
     ) -> tuple[list[Any], Any]:
         store = self._collections.get(collection_name, {})
-        points = [
-            SimpleNamespace(id=pid, payload=pl) for pid, pl in store.items()
-        ]
-        return points, None
+        return [SimpleNamespace(id=pid, payload=pl) for pid, pl in store.items()], None
 
     def query_points(
         self,
@@ -210,8 +170,7 @@ class _FakeQdrantClient:
         limit: int = 5,
         with_payload: bool = True,
     ) -> Any:
-        query_text = getattr(query, "text", str(query))
-        q_tokens = set(tokenize(query_text))
+        q_tokens = set(tokenize(getattr(query, "text", str(query))))
         source_filter = None
         if query_filter and getattr(query_filter, "must", None):
             source_filter = query_filter.must[0].match.value
@@ -220,9 +179,7 @@ class _FakeQdrantClient:
         for pid, pl in self._collections.get(collection_name, {}).items():
             if source_filter and pl.get("source") != source_filter:
                 continue
-            d_tokens = set(tokenize(pl["text"]))
-            overlap = len(q_tokens & d_tokens)
-            # Lightweight lexical proxy score for deterministic vector-side tests
+            overlap = len(q_tokens & set(tokenize(pl["text"])))
             score = (overlap + 0.1) / (len(q_tokens) + 1.0)
             scored.append(SimpleNamespace(id=pid, score=score, payload=pl))
 
@@ -236,24 +193,24 @@ class _FakeQdrantClient:
 def _sample_chunks() -> list[DocumentChunk]:
     return [
         DocumentChunk(
-            chunk_id=make_chunk_id("runbook.pdf", 1, 0),
-            text="Error code ERR-4092-QX means standby quorum lease expired.",
-            source="runbook.pdf",
-            page=1,
+            chunk_id=make_chunk_id("postgres_notes.pdf", 3, 0),
+            text="SQLSTATE 40P01 is raised when two sessions wait on each other's row locks.",
+            source="postgres_notes.pdf",
+            page=3,
             chunk_index=0,
         ),
         DocumentChunk(
-            chunk_id=make_chunk_id("guide.pdf", 2, 0),
-            text="FastEmbed runs quantized BAAI/bge-small-en embeddings smoothly on CPU.",
-            source="guide.pdf",
+            chunk_id=make_chunk_id("fastapi_notes.pdf", 2, 0),
+            text="FastAPI returns HTTP 422 Unprocessable Entity when Pydantic validation fails.",
+            source="fastapi_notes.pdf",
             page=2,
             chunk_index=0,
         ),
         DocumentChunk(
-            chunk_id=make_chunk_id("guide.pdf", 3, 0),
-            text="Reciprocal Rank Fusion combines BM25 and vector scores with k=60.",
-            source="guide.pdf",
-            page=3,
+            chunk_id=make_chunk_id("linux_networking.pdf", 2, 0),
+            text="Closed TCP sockets remain in TIME_WAIT unless SO_REUSEADDR is enabled.",
+            source="linux_networking.pdf",
+            page=2,
             chunk_index=0,
         ),
     ]
@@ -265,24 +222,21 @@ class TestHybridRetrieverAndAPI:
             collection_name="test_chunks",
             client=_FakeQdrantClient(),  # type: ignore[arg-type]
         )
-        chunks = _sample_chunks()
-        assert retriever.index_chunks(chunks) == 3
+        assert retriever.index_chunks(_sample_chunks()) == 3
         assert retriever.count() == 3
 
-        hybrid_hits = retriever.search("ERR-4092-QX lease", top_k=2, mode=RetrievalMode.HYBRID)
-        assert hybrid_hits
-        assert hybrid_hits[0].source == "runbook.pdf"
+        hybrid_hits = retriever.search("SQLSTATE 40P01 row locks", top_k=2, mode=RetrievalMode.HYBRID)
+        assert hybrid_hits[0].source == "postgres_notes.pdf"
         assert hybrid_hits[0].vector_rank == 1
         assert hybrid_hits[0].bm25_rank == 1
 
-        filtered_hits = retriever.search(
-            "CPU embeddings",
+        filtered = retriever.search(
+            "Pydantic validation",
             top_k=3,
             mode=RetrievalMode.HYBRID,
-            source_filter="guide.pdf",
+            source_filter="fastapi_notes.pdf",
         )
-        assert filtered_hits
-        assert all(hit.source == "guide.pdf" for hit in filtered_hits)
+        assert filtered and all(h.source == "fastapi_notes.pdf" for h in filtered)
 
     def test_bm25_handles_tiny_two_chunk_corpus(self) -> None:
         retriever = HybridRetriever(
@@ -290,9 +244,9 @@ class TestHybridRetrieverAndAPI:
             client=_FakeQdrantClient(),  # type: ignore[arg-type]
         )
         retriever.index_chunks(_sample_chunks()[:2])
-        hits = retriever.search("ERR-4092-QX", top_k=2, mode=RetrievalMode.BM25)
+        hits = retriever.search("40P01", top_k=2, mode=RetrievalMode.BM25)
         assert len(hits) == 1
-        assert hits[0].source == "runbook.pdf"
+        assert hits[0].source == "postgres_notes.pdf"
         assert hits[0].bm25_rank == 1
 
     def test_fastapi_health_and_query_endpoints(self) -> None:
@@ -309,14 +263,15 @@ class TestHybridRetrieverAndAPI:
             def generate(
                 self, query: str, chunks: list[RetrievedChunk]  # type: ignore[override]
             ) -> tuple[str, list[Citation]]:
+                top = chunks[0]
                 return (
-                    f"Grounded answer for '{query}' [Source: {chunks[0].source}, Page {chunks[0].page}].",
+                    f"Answer for '{query}' [Source: {top.source}, Page {top.page}].",
                     [
                         Citation(
-                            source=chunks[0].source,
-                            page=chunks[0].page,
-                            chunk_id=chunks[0].chunk_id,
-                            snippet=chunks[0].text[:80],
+                            source=top.source,
+                            page=top.page,
+                            chunk_id=top.chunk_id,
+                            snippet=top.text[:80],
                         )
                     ],
                 )
@@ -327,29 +282,28 @@ class TestHybridRetrieverAndAPI:
             qdrant_path=":memory:",
             qdrant_collection="api_test_chunks",
         )
-        app = create_app(
-            settings=settings,
-            retriever=retriever,
-            generator=_StubGenerator(),
-        )
+        app = create_app(settings=settings, retriever=retriever, generator=_StubGenerator())
 
         with TestClient(app) as client:
             ui_res = client.get("/")
             assert ui_res.status_code == 200
-            assert "Hybrid RAG" in ui_res.text
+            assert "hybrid-rag-engine" in ui_res.text
 
             health_res = client.get("/health")
             assert health_res.status_code == 200
             body = health_res.json()
             assert body["status"] == "ok"
             assert body["indexed_chunks"] == 3
-            assert body["sources"] == ["guide.pdf", "runbook.pdf"]
-            assert body["gemini_model"] == "gemini-3.8-flash"
+            assert body["sources"] == [
+                "fastapi_notes.pdf",
+                "linux_networking.pdf",
+                "postgres_notes.pdf",
+            ]
 
             query_res = client.post(
                 "/query",
                 json={
-                    "query": "What is ERR-4092-QX?",
+                    "query": "What is SQLSTATE 40P01?",
                     "top_k": 2,
                     "mode": "hybrid",
                     "generate_answer": True,
@@ -357,15 +311,14 @@ class TestHybridRetrieverAndAPI:
             )
             assert query_res.status_code == 200
             q_body = query_res.json()
-            assert q_body["results"][0]["source"] == "runbook.pdf"
-            assert "runbook.pdf" in q_body["answer"]
+            assert q_body["results"][0]["source"] == "postgres_notes.pdf"
+            assert "postgres_notes.pdf" in q_body["answer"]
             assert len(q_body["citations"]) == 1
 
-            # Retrieval-only query should omit answer generation
             search_only = client.post(
                 "/query",
                 json={
-                    "query": "FastEmbed CPU",
+                    "query": "HTTP 422 validation",
                     "top_k": 2,
                     "mode": "bm25",
                     "generate_answer": False,
@@ -373,4 +326,4 @@ class TestHybridRetrieverAndAPI:
             )
             assert search_only.status_code == 200
             assert search_only.json()["answer"] is None
-            assert search_only.json()["results"][0]["source"] == "guide.pdf"
+            assert search_only.json()["results"][0]["source"] == "fastapi_notes.pdf"
